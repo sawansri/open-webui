@@ -1093,6 +1093,75 @@ OPENAI_API_BASE_URL = "https://api.openai.com/v1"
 
 
 ####################################
+# LEMONADE_API
+####################################
+
+ENABLE_LEMONADE_API = PersistentConfig(
+    "ENABLE_LEMONADE_API",
+    "lemonade.enable",
+    os.environ.get("ENABLE_LEMONADE_API", "False").lower() == "true",
+)
+
+LEMONADE_API_KEY = os.environ.get("LEMONADE_API_KEY", "")
+LEMONADE_API_BASE_URL = os.environ.get("LEMONADE_API_BASE_URL", "")
+
+if LEMONADE_API_BASE_URL == "":
+    LEMONADE_API_BASE_URL = "http://localhost:8000/api/v1"
+else:
+    if LEMONADE_API_BASE_URL.endswith("/"):
+        LEMONADE_API_BASE_URL = LEMONADE_API_BASE_URL[:-1]
+
+LEMONADE_API_KEYS = os.environ.get("LEMONADE_API_KEYS", "")
+LEMONADE_API_KEYS = LEMONADE_API_KEYS if LEMONADE_API_KEYS != "" else LEMONADE_API_KEY
+
+LEMONADE_API_KEYS = [url.strip() for url in LEMONADE_API_KEYS.split(";")]
+LEMONADE_API_KEYS = PersistentConfig(
+    "LEMONADE_API_KEYS", "lemonade.api_keys", LEMONADE_API_KEYS
+)
+
+LEMONADE_API_BASE_URLS = os.environ.get("LEMONADE_API_BASE_URLS", "")
+LEMONADE_API_BASE_URLS = (
+    LEMONADE_API_BASE_URLS
+    if LEMONADE_API_BASE_URLS != ""
+    else LEMONADE_API_BASE_URL
+)
+
+LEMONADE_API_BASE_URLS = [
+    url.strip() if url != "" else "http://localhost:8000/api/v1"
+    for url in LEMONADE_API_BASE_URLS.split(";")
+]
+LEMONADE_API_BASE_URLS = PersistentConfig(
+    "LEMONADE_API_BASE_URLS",
+    "lemonade.api_base_urls",
+    LEMONADE_API_BASE_URLS,
+)
+
+LEMONADE_API_CONFIGS = PersistentConfig(
+    "LEMONADE_API_CONFIGS",
+    "lemonade.api_configs",
+    {},
+)
+
+ENABLE_LEMONADE_DISCOVERY = PersistentConfig(
+    "ENABLE_LEMONADE_DISCOVERY",
+    "lemonade.discovery.enable",
+    os.environ.get("ENABLE_LEMONADE_DISCOVERY", "False").lower() == "true",
+)
+
+LEMONADE_DISCOVERY_PORT = PersistentConfig(
+    "LEMONADE_DISCOVERY_PORT",
+    "lemonade.discovery.port",
+    int(os.environ.get("LEMONADE_DISCOVERY_PORT", "8000")),
+)
+
+LEMONADE_DISCOVERY_TTL_SECONDS = PersistentConfig(
+    "LEMONADE_DISCOVERY_TTL_SECONDS",
+    "lemonade.discovery.ttl_seconds",
+    int(os.environ.get("LEMONADE_DISCOVERY_TTL_SECONDS", "120")),
+)
+
+
+####################################
 # MODELS
 ####################################
 

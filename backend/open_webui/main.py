@@ -93,6 +93,7 @@ from open_webui.routers import (
     users,
     utils,
     scim,
+    lemonade,
 )
 
 from open_webui.routers.retrieval import (
@@ -121,6 +122,14 @@ from open_webui.config import (
     OPENAI_API_BASE_URLS,
     OPENAI_API_KEYS,
     OPENAI_API_CONFIGS,
+    # Lemonade
+    ENABLE_LEMONADE_API,
+    LEMONADE_API_BASE_URLS,
+    LEMONADE_API_KEYS,
+    LEMONADE_API_CONFIGS,
+    ENABLE_LEMONADE_DISCOVERY,
+    LEMONADE_DISCOVERY_PORT,
+    LEMONADE_DISCOVERY_TTL_SECONDS,
     # Direct Connections
     ENABLE_DIRECT_CONNECTIONS,
     # Model list
@@ -645,10 +654,15 @@ async def lifespan(app: FastAPI):
             None,
         )
 
+    if app.state.config.ENABLE_LEMONADE_DISCOVERY:
+        await lemonade.start_lemonade_discovery(app)
+
     yield
 
     if hasattr(app.state, "redis_task_command_listener"):
         app.state.redis_task_command_listener.cancel()
+
+    lemonade.stop_lemonade_discovery(app)
 
 
 app = FastAPI(
@@ -717,6 +731,23 @@ app.state.config.OPENAI_API_KEYS = OPENAI_API_KEYS
 app.state.config.OPENAI_API_CONFIGS = OPENAI_API_CONFIGS
 
 app.state.OPENAI_MODELS = {}
+
+########################################
+#
+# LEMONADE
+#
+########################################
+
+app.state.config.ENABLE_LEMONADE_API = ENABLE_LEMONADE_API
+app.state.config.LEMONADE_API_BASE_URLS = LEMONADE_API_BASE_URLS
+app.state.config.LEMONADE_API_KEYS = LEMONADE_API_KEYS
+app.state.config.LEMONADE_API_CONFIGS = LEMONADE_API_CONFIGS
+
+app.state.config.ENABLE_LEMONADE_DISCOVERY = ENABLE_LEMONADE_DISCOVERY
+app.state.config.LEMONADE_DISCOVERY_PORT = LEMONADE_DISCOVERY_PORT
+app.state.config.LEMONADE_DISCOVERY_TTL_SECONDS = LEMONADE_DISCOVERY_TTL_SECONDS
+
+app.state.LEMONADE_MODELS = {}
 
 ########################################
 #
@@ -1406,6 +1437,7 @@ app.mount("/ws", socket_app)
 
 app.include_router(ollama.router, prefix="/ollama", tags=["ollama"])
 app.include_router(openai.router, prefix="/openai", tags=["openai"])
+app.include_router(lemonade.router, prefix="/lemonade", tags=["lemonade"])
 
 
 app.include_router(pipelines.router, prefix="/api/v1/pipelines", tags=["pipelines"])

@@ -102,17 +102,23 @@ export const currentChatPage = writable(1);
 export const isLastActiveTab = writable(true);
 export const playingNotificationSound = writable(false);
 
-export type Model = OpenAIModel | OllamaModel;
+export type Model = OpenAIModel | LemonadeModel | OllamaModel;
 
 type BaseModel = {
 	id: string;
 	name: string;
 	info?: ModelConfig;
-	owned_by: 'ollama' | 'openai' | 'arena';
+	owned_by: 'ollama' | 'openai' | 'lemonade' | 'arena';
 };
 
 export interface OpenAIModel extends BaseModel {
 	owned_by: 'openai';
+	external: boolean;
+	source?: string;
+}
+
+export interface LemonadeModel extends BaseModel {
+	owned_by: 'lemonade';
 	external: boolean;
 	source?: string;
 }

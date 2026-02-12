@@ -7,7 +7,7 @@ from aiocache import cached
 from fastapi import Request
 
 from open_webui.socket.utils import RedisDict
-from open_webui.routers import openai, ollama
+from open_webui.routers import openai, ollama, lemonade
 from open_webui.functions import get_function_models
 
 
@@ -58,10 +58,20 @@ async def fetch_openai_models(request: Request, user: UserModel = None):
     return openai_response["data"]
 
 
+async def fetch_lemonade_models(request: Request, user: UserModel = None):
+    lemonade_response = await lemonade.get_all_models(request, user=user)
+    return lemonade_response["data"]
+
+
 async def get_all_base_models(request: Request, user: UserModel = None):
     openai_task = (
         fetch_openai_models(request, user)
         if request.app.state.config.ENABLE_OPENAI_API
+        else asyncio.sleep(0, result=[])
+    )
+    lemonade_task = (
+        fetch_lemonade_models(request, user)
+        if request.app.state.config.ENABLE_LEMONADE_API
         else asyncio.sleep(0, result=[])
     )
     ollama_task = (
@@ -71,11 +81,11 @@ async def get_all_base_models(request: Request, user: UserModel = None):
     )
     function_task = get_function_models(request)
 
-    openai_models, ollama_models, function_models = await asyncio.gather(
-        openai_task, ollama_task, function_task
+    openai_models, lemonade_models, ollama_models, function_models = await asyncio.gather(
+        openai_task, lemonade_task, ollama_task, function_task
     )
 
-    return function_models + openai_models + ollama_models
+    return function_models + openai_models + lemonade_models + ollama_models
 
 
 async def get_all_models(request, refresh: bool = False, user: UserModel = None):

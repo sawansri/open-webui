@@ -6,6 +6,13 @@
 
 	import { getOllamaConfig, updateOllamaConfig } from '$lib/apis/ollama';
 	import { getOpenAIConfig, updateOpenAIConfig, getOpenAIModels } from '$lib/apis/openai';
+	import {
+		getLemonadeConfig,
+		updateLemonadeConfig,
+		getLemonadeDiscovery,
+		refreshLemonadeDiscovery,
+		addLemonadeDiscovery
+	} from '$lib/apis/lemonade';
 	import { getModels as _getModels, getBackendConfig } from '$lib/apis';
 	import { getConnectionsConfig, setConnectionsConfig } from '$lib/apis/configs';
 
@@ -19,6 +26,7 @@
 	import OpenAIConnection from './Connections/OpenAIConnection.svelte';
 	import AddConnectionModal from '$lib/components/AddConnectionModal.svelte';
 	import OllamaConnection from './Connections/OllamaConnection.svelte';
+	import LemonadeConnection from './Connections/LemonadeConnection.svelte';
 
 	const i18n = getContext('i18n');
 
@@ -40,13 +48,22 @@
 	let OPENAI_API_BASE_URLS = [''];
 	let OPENAI_API_CONFIGS = {};
 
+	let LEMONADE_API_KEYS = [''];
+	let LEMONADE_API_BASE_URLS = [''];
+	let LEMONADE_API_CONFIGS = {};
+	let ENABLE_LEMONADE_DISCOVERY: null | boolean = null;
+	let lemonadeDiscovery = [];
+	let lemonadeDiscoveryLoading = false;
+
 	let ENABLE_OPENAI_API: null | boolean = null;
+	let ENABLE_LEMONADE_API: null | boolean = null;
 	let ENABLE_OLLAMA_API: null | boolean = null;
 
 	let connectionsConfig = null;
 
 	let pipelineUrls = {};
 	let showAddOpenAIConnectionModal = false;
+	let showAddLemonadeConnectionModal = false;
 	let showAddOllamaConnectionModal = false;
 
 	const updateOpenAIHandler = async () => {
@@ -83,6 +100,75 @@
 				toast.success($i18n.t('OpenAI API settings updated'));
 				await models.set(await getModels());
 			}
+		}
+	};
+
+	const updateLemonadeHandler = async () => {
+		if (ENABLE_LEMONADE_API !== null) {
+			// Remove trailing slashes
+			LEMONADE_API_BASE_URLS = LEMONADE_API_BASE_URLS.map((url) => url.replace(/\/$/, ''));
+
+			// Check if API KEYS length is same than API URLS length
+			if (LEMONADE_API_KEYS.length !== LEMONADE_API_BASE_URLS.length) {
+				if (LEMONADE_API_KEYS.length > LEMONADE_API_BASE_URLS.length) {
+					LEMONADE_API_KEYS = LEMONADE_API_KEYS.slice(0, LEMONADE_API_BASE_URLS.length);
+				}
+
+				if (LEMONADE_API_KEYS.length < LEMONADE_API_BASE_URLS.length) {
+					const diff = LEMONADE_API_BASE_URLS.length - LEMONADE_API_KEYS.length;
+					for (let i = 0; i < diff; i++) {
+						LEMONADE_API_KEYS.push('');
+					}
+				}
+			}
+
+			const res = await updateLemonadeConfig(localStorage.token, {
+				ENABLE_LEMONADE_API: ENABLE_LEMONADE_API,
+				LEMONADE_API_BASE_URLS: LEMONADE_API_BASE_URLS,
+				LEMONADE_API_KEYS: LEMONADE_API_KEYS,
+				LEMONADE_API_CONFIGS: LEMONADE_API_CONFIGS,
+				...(ENABLE_LEMONADE_DISCOVERY !== null
+					? { ENABLE_LEMONADE_DISCOVERY }
+					: {})
+			}).catch((error) => {
+				toast.error(`${error}`);
+			});
+
+			if (res) {
+				toast.success($i18n.t('Lemonade API settings updated'));
+				await models.set(await getModels());
+			}
+		}
+	};
+
+	const loadLemonadeDiscovery = async (refresh = false) => {
+		lemonadeDiscoveryLoading = true;
+		const res = await (refresh
+			? refreshLemonadeDiscovery(localStorage.token)
+			: getLemonadeDiscovery(localStorage.token)
+		).catch((error) => {
+			toast.error(`${error}`);
+		});
+
+		if (res?.data) {
+			lemonadeDiscovery = res.data;
+		}
+
+		lemonadeDiscoveryLoading = false;
+	};
+
+	const addDiscoveredLemonade = async (entry) => {
+		const res = await addLemonadeDiscovery(localStorage.token, {
+			url: entry.url
+		}).catch((error) => {
+			toast.error(`${error}`);
+		});
+
+		if (res) {
+			LEMONADE_API_BASE_URLS = res.LEMONADE_API_BASE_URLS;
+			LEMONADE_API_KEYS = res.LEMONADE_API_KEYS;
+			LEMONADE_API_CONFIGS = res.LEMONADE_API_CONFIGS;
+			await updateLemonadeHandler();
 		}
 	};
 
@@ -126,6 +212,14 @@
 		await updateOpenAIHandler();
 	};
 
+	const addLemonadeConnectionHandler = async (connection) => {
+		LEMONADE_API_BASE_URLS = [...LEMONADE_API_BASE_URLS, connection.url];
+		LEMONADE_API_KEYS = [...LEMONADE_API_KEYS, connection.key];
+		LEMONADE_API_CONFIGS[LEMONADE_API_BASE_URLS.length - 1] = connection.config;
+
+		await updateLemonadeHandler();
+	};
+
 	const addOllamaConnectionHandler = async (connection) => {
 		OLLAMA_BASE_URLS = [...OLLAMA_BASE_URLS, connection.url];
 		OLLAMA_API_CONFIGS[OLLAMA_BASE_URLS.length - 1] = {
@@ -140,6 +234,7 @@
 		if ($user?.role === 'admin') {
 			let ollamaConfig = {};
 			let openaiConfig = {};
+			let lemonadeConfig = {};
 
 			await Promise.all([
 				(async () => {
@@ -149,16 +244,25 @@
 					openaiConfig = await getOpenAIConfig(localStorage.token);
 				})(),
 				(async () => {
+					lemonadeConfig = await getLemonadeConfig(localStorage.token);
+				})(),
+				(async () => {
 					connectionsConfig = await getConnectionsConfig(localStorage.token);
 				})()
 			]);
 
 			ENABLE_OPENAI_API = openaiConfig.ENABLE_OPENAI_API;
+			ENABLE_LEMONADE_API = lemonadeConfig.ENABLE_LEMONADE_API;
 			ENABLE_OLLAMA_API = ollamaConfig.ENABLE_OLLAMA_API;
+			ENABLE_LEMONADE_DISCOVERY = lemonadeConfig.ENABLE_LEMONADE_DISCOVERY ?? false;
 
 			OPENAI_API_BASE_URLS = openaiConfig.OPENAI_API_BASE_URLS;
 			OPENAI_API_KEYS = openaiConfig.OPENAI_API_KEYS;
 			OPENAI_API_CONFIGS = openaiConfig.OPENAI_API_CONFIGS;
+
+			LEMONADE_API_BASE_URLS = lemonadeConfig.LEMONADE_API_BASE_URLS;
+			LEMONADE_API_KEYS = lemonadeConfig.LEMONADE_API_KEYS;
+			LEMONADE_API_CONFIGS = lemonadeConfig.LEMONADE_API_CONFIGS;
 
 			OLLAMA_BASE_URLS = ollamaConfig.OLLAMA_BASE_URLS;
 			OLLAMA_API_CONFIGS = ollamaConfig.OLLAMA_API_CONFIGS;
@@ -191,11 +295,23 @@
 					}
 				}
 			}
+
+			if (ENABLE_LEMONADE_API) {
+				for (const [idx, url] of LEMONADE_API_BASE_URLS.entries()) {
+					if (!LEMONADE_API_CONFIGS[idx]) {
+						LEMONADE_API_CONFIGS[idx] = LEMONADE_API_CONFIGS[url] || {};
+					}
+				}
+				if (ENABLE_LEMONADE_DISCOVERY) {
+					await loadLemonadeDiscovery(false);
+				}
+			}
 		}
 	});
 
 	const submitHandler = async () => {
 		updateOpenAIHandler();
+		updateLemonadeHandler();
 		updateOllamaHandler();
 
 		dispatch('save');
@@ -210,6 +326,12 @@
 />
 
 <AddConnectionModal
+	lemonade
+	bind:show={showAddLemonadeConnectionModal}
+	onSubmit={addLemonadeConnectionHandler}
+/>
+
+<AddConnectionModal
 	ollama
 	bind:show={showAddOllamaConnectionModal}
 	onSubmit={addOllamaConnectionHandler}
@@ -217,7 +339,7 @@
 
 <form class="flex flex-col h-full justify-between text-sm" on:submit|preventDefault={submitHandler}>
 	<div class=" overflow-y-scroll scrollbar-hidden h-full">
-		{#if ENABLE_OPENAI_API !== null && ENABLE_OLLAMA_API !== null && connectionsConfig !== null}
+		{#if ENABLE_OPENAI_API !== null && ENABLE_LEMONADE_API !== null && ENABLE_OLLAMA_API !== null && connectionsConfig !== null}
 			<div class="mb-3.5">
 				<div class=" mt-0.5 mb-2.5 text-base font-medium">{$i18n.t('General')}</div>
 
@@ -284,6 +406,133 @@
 											}}
 										/>
 									{/each}
+								</div>
+							</div>
+						{/if}
+					</div>
+				</div>
+
+				<div class="my-2">
+					<div class="mt-2 space-y-2">
+						<div class="flex justify-between items-center text-sm">
+							<div class="  font-medium">{$i18n.t('Lemonade API')}</div>
+
+							<div class="flex items-center">
+								<div class="">
+									<Switch
+										bind:state={ENABLE_LEMONADE_API}
+										on:change={async () => {
+											updateLemonadeHandler();
+										}}
+									/>
+								</div>
+							</div>
+						</div>
+
+						{#if ENABLE_LEMONADE_API}
+							<div class="">
+								<div class="flex justify-between items-center">
+									<div class="font-medium text-xs">{$i18n.t('Manage Lemonade API Connections')}</div>
+
+									<Tooltip content={$i18n.t(`Add Connection`)}>
+										<button
+											class="px-1"
+											on:click={() => {
+												showAddLemonadeConnectionModal = true;
+											}}
+											type="button"
+										>
+											<Plus />
+										</button>
+									</Tooltip>
+								</div>
+
+								<div class="flex flex-col gap-1.5 mt-1.5">
+									{#each LEMONADE_API_BASE_URLS as url, idx}
+										<LemonadeConnection
+											bind:url={LEMONADE_API_BASE_URLS[idx]}
+											bind:key={LEMONADE_API_KEYS[idx]}
+											bind:config={LEMONADE_API_CONFIGS[idx]}
+											onSubmit={() => {
+												updateLemonadeHandler();
+											}}
+											onDelete={() => {
+												LEMONADE_API_BASE_URLS = LEMONADE_API_BASE_URLS.filter(
+													(url, urlIdx) => idx !== urlIdx
+												);
+												LEMONADE_API_KEYS = LEMONADE_API_KEYS.filter(
+													(key, keyIdx) => idx !== keyIdx
+												);
+
+												let newConfig = {};
+												LEMONADE_API_BASE_URLS.forEach((url, newIdx) => {
+													newConfig[newIdx] =
+														LEMONADE_API_CONFIGS[newIdx < idx ? newIdx : newIdx + 1];
+												});
+												LEMONADE_API_CONFIGS = newConfig;
+												updateLemonadeHandler();
+											}}
+										/>
+									{/each}
+								</div>
+
+								<div class="mt-3">
+									<div class="flex justify-between items-center text-sm">
+										<div class="font-medium">{$i18n.t('Lemonade Discovery')}</div>
+										<div class="flex items-center gap-2">
+											<Switch
+												bind:state={ENABLE_LEMONADE_DISCOVERY}
+												on:change={async () => {
+													await updateLemonadeHandler();
+													if (ENABLE_LEMONADE_DISCOVERY) {
+														await loadLemonadeDiscovery(true);
+													} else {
+														lemonadeDiscovery = [];
+													}
+												}}
+											/>
+											<Tooltip content={$i18n.t('Refresh discovery')}>
+												<button
+													class="px-1"
+													on:click={async () => {
+														await loadLemonadeDiscovery(true);
+													}}
+													type="button"
+													disabled={!ENABLE_LEMONADE_DISCOVERY}
+												>
+													{#if lemonadeDiscoveryLoading}
+														<Spinner size="xs" />
+													{:else}
+														<Plus />
+													{/if}
+												</button>
+											</Tooltip>
+										</div>
+									</div>
+
+									{#if ENABLE_LEMONADE_DISCOVERY}
+										<div class="mt-2 space-y-2">
+											{#if lemonadeDiscovery.length === 0}
+												<div class="text-xs text-gray-500">{$i18n.t('No Lemonade servers discovered')}</div>
+											{:else}
+												{#each lemonadeDiscovery as entry}
+													<div class="flex items-center justify-between gap-2 rounded-md border border-gray-100/40 dark:border-gray-850/60 px-2 py-1.5">
+														<div class="flex flex-col text-xs">
+															<div class="font-medium">{entry.hostname} ({entry.ip})</div>
+															<div class="text-gray-500">{entry.url}</div>
+														</div>
+														<button
+															class="px-2 py-1 text-xs rounded-md bg-gray-100 dark:bg-gray-850"
+															on:click={() => addDiscoveredLemonade(entry)}
+															type="button"
+														>
+															{$i18n.t('Add')}
+														</button>
+													</div>
+												{/each}
+											{/if}
+										</div>
+									{/if}
 								</div>
 							</div>
 						{/if}
